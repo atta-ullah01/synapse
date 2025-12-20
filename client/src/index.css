@@ -1,0 +1,37 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Poppins:wght@500;600;700&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --color-synapse-dark: #0F1014;
+  --color-synapse-surface: #1E1F25;
+  --color-accent-peach: #FFF0E3;
+  --color-accent-pink: #FBEBF3;
+  --color-accent-lime: #F1F7E6;
+  --color-accent-blue: #EBF5FA;
+
+  --font-display: 'Poppins', sans-serif;
+  --font-sans: 'Inter', sans-serif;
+
+  --radius-4xl: 32px;
+}
+
+@layer base {
+  body {
+    @apply bg-[#FFFDFB] text-slate-900 font-sans antialiased;
+  }
+
+  h1, h2, h3, h4 {
+    @apply font-display;
+  }
+}
+
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: rgba(15, 16, 20, 0.65);
+  backdrop-filter: blur(4px);
+}
