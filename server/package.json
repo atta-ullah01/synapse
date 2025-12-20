@@ -1,0 +1,31 @@
+{
+  "name": "server",
+  "version": "3.0.0",
+  "description": "Synapse collaborative IDE backend (PostgreSQL + Yjs WAL/Compaction + Redis Sync/RateLimit + Hardened Sandbox)",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "nodemon src/server.js",
+    "migrate": "node src/db/migrate.js",
+    "test": "node --test tests/*.test.js",
+    "bench": "node scripts/bench.js"
+  },
+  "dependencies": {
+    "axios": "^1.13.2",
+    "bcryptjs": "^3.0.3",
+    "cors": "^2.8.5",
+    "dotenv": "^17.2.3",
+    "express": "^5.2.1",
+    "jsonwebtoken": "^9.0.3",
+    "lib0": "^0.2.99",
+    "pg": "^8.14.0",
+    "redis": "^4.7.0",
+    "uuid": "^13.0.0",
+    "ws": "^8.18.3",
+    "y-protocols": "^1.0.6",
+    "yjs": "^13.6.28"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.11"
+  }
+}
