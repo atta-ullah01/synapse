@@ -4,12 +4,18 @@ const { loadEnv } = require('./config/env');
 const { requestContext, notFoundHandler, errorHandler } = require('./middleware/errorHandler');
 const { createMetricsRegistry } = require('./utils/metrics');
 const { createHealthRouter } = require('./routes/health');
+const { createUserRepo } = require('./repositories/userRepo');
+const { createTicketStore } = require('./auth/ticketStore');
+const { createAuthRouter } = require('./routes/auth');
 
 function createApp(options = {}) {
   const env = options.env || loadEnv();
+  const db = options.db || null;
   const metrics = options.metrics || createMetricsRegistry();
-  const app = express();
+  const ticketStore = options.ticketStore || createTicketStore({ redisClient: options.redisClient });
+  const userRepo = options.userRepo || (db ? createUserRepo(db) : null);
 
+  const app = express();
   app.disable('x-powered-by');
   app.use(requestContext);
   app.use(
@@ -33,16 +39,29 @@ function createApp(options = {}) {
   app.use(
     createHealthRouter({
       metrics,
-      checkPostgresReady: options.checkPostgresReady,
+      checkPostgresReady: options.checkPostgresReady || (db ? () => db.isReady() : null),
       getSyncBusHealth: options.getSyncBusHealth,
-      getPgStats: options.getPgStats,
+      getPgStats: db ? () => db.stats() : null,
     }),
   );
+
+  if (userRepo) {
+    app.use(
+      '/api/auth',
+      createAuthRouter({
+        env,
+        userRepo,
+        redisClient: options.redisClient,
+        ticketStore,
+        authLimiter: options.authLimiter,
+      }),
+    );
+  }
 
   app.use(notFoundHandler);
   app.use(errorHandler);
 
-  return { app, env, metrics };
+  return { app, env, metrics, ticketStore, userRepo };
 }
 
 module.exports = { createApp };
