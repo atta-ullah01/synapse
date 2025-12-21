@@ -1,11 +1,13 @@
+const { randomBytes } = require('crypto');
 const express = require('express');
 const { AppError, asyncHandler } = require('../middleware/errorHandler');
 const { signToken, createAuthMiddleware } = require('../middleware/auth');
+const { resolveRoomAccess } = require('../middleware/rbac');
 const { createSlidingWindowLimiter } = require('../middleware/rateLimit');
 
-function createAuthRouter({ env, userRepo, redisClient = null, authLimiter = null } = {}) {
+function createAuthRouter({ env, userRepo, roomRepo = null, redisClient = null, ticketStore = null, authLimiter = null } = {}) {
   const router = express.Router();
-  const { requireAuth } = createAuthMiddleware({ env, userRepo });
+  const { requireAuth, optionalAuth } = createAuthMiddleware({ env, userRepo });
   const limiter =
     authLimiter ||
     createSlidingWindowLimiter({
@@ -70,6 +72,41 @@ function createAuthRouter({ env, userRepo, redisClient = null, authLimiter = nul
       });
     }),
   );
+
+  if (roomRepo) {
+    router.post(
+      '/ws-ticket',
+      optionalAuth,
+      resolveRoomAccess({ roomRepo, minimumRole: 'viewer', includeFiles: false }),
+      asyncHandler(async (req, res) => {
+        if (!ticketStore) {
+          throw new AppError(500, 'SERVER_MISCONFIGURED', 'WebSocket ticket store unavailable');
+        }
+
+        const room = req.roomDetails.room;
+        const guestSuffix = randomBytes(3).toString('hex');
+        const userId = req.user ? String(req.user.id) : `guest:${guestSuffix}`;
+        const username = req.user ? req.user.username : `Guest-${guestSuffix.slice(0, 4)}`;
+
+        const { ticket, expiresInMs } = await ticketStore.issue({
+          userId,
+          username,
+          roomId: room.room_id,
+          roomPk: room.id,
+          role: req.roomRole,
+        });
+
+        res.status(201).json({
+          ticket,
+          expiresInMs,
+          roomId: room.room_id,
+          role: req.roomRole,
+          userId,
+          username,
+        });
+      }),
+    );
+  }
 
   return router;
 }

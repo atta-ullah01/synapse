@@ -5,8 +5,11 @@ const { requestContext, notFoundHandler, errorHandler } = require('./middleware/
 const { createMetricsRegistry } = require('./utils/metrics');
 const { createHealthRouter } = require('./routes/health');
 const { createUserRepo } = require('./repositories/userRepo');
+const { createRoomRepo } = require('./repositories/roomRepo');
+const { createExecutionRepo } = require('./repositories/executionRepo');
 const { createTicketStore } = require('./auth/ticketStore');
 const { createAuthRouter } = require('./routes/auth');
+const { createRoomsRouter } = require('./routes/rooms');
 
 function createApp(options = {}) {
   const env = options.env || loadEnv();
@@ -14,6 +17,8 @@ function createApp(options = {}) {
   const metrics = options.metrics || createMetricsRegistry();
   const ticketStore = options.ticketStore || createTicketStore({ redisClient: options.redisClient });
   const userRepo = options.userRepo || (db ? createUserRepo(db) : null);
+  const roomRepo = options.roomRepo || (db ? createRoomRepo(db) : null);
+  const executionRepo = options.executionRepo || (db ? createExecutionRepo(db) : null);
 
   const app = express();
   app.disable('x-powered-by');
@@ -45,15 +50,27 @@ function createApp(options = {}) {
     }),
   );
 
-  if (userRepo) {
+  if (userRepo && roomRepo) {
     app.use(
       '/api/auth',
       createAuthRouter({
         env,
         userRepo,
+        roomRepo,
         redisClient: options.redisClient,
         ticketStore,
         authLimiter: options.authLimiter,
+      }),
+    );
+
+    app.use(
+      '/api/rooms',
+      createRoomsRouter({
+        env,
+        userRepo,
+        roomRepo,
+        executionRepo,
+        getDocManager: options.getDocManager,
       }),
     );
   }
@@ -61,7 +78,7 @@ function createApp(options = {}) {
   app.use(notFoundHandler);
   app.use(errorHandler);
 
-  return { app, env, metrics, ticketStore, userRepo };
+  return { app, env, metrics, ticketStore, userRepo, roomRepo, executionRepo };
 }
 
 module.exports = { createApp };
