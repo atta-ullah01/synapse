@@ -2,6 +2,7 @@ import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'r
 import { Toaster } from 'react-hot-toast'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import Auth from './pages/Auth'
+import Dashboard from './pages/Dashboard'
 
 function RequireAuth({ children }) {
   const { isAuthenticated } = useAuth()
@@ -12,20 +13,8 @@ function RequireAuth({ children }) {
   return children
 }
 
-function DashboardPlaceholder() {
-  const { user, logout } = useAuth()
-  return (
-    <main className="p-8">
-      <h1 className="text-2xl font-bold">Dashboard ({user?.username})</h1>
-      <button onClick={logout} className="mt-4 px-4 py-2 bg-slate-900 text-white rounded-lg">
-        Logout
-      </button>
-    </main>
-  )
-}
-
 function EditorPlaceholder() {
-  return <main className="p-8">Editor loading…</main>
+  return <main className="p-8">Editor workspace initializing…</main>
 }
 
 export function AppRoutes() {
@@ -36,7 +25,7 @@ export function AppRoutes() {
         path="/dashboard"
         element={
           <RequireAuth>
-            <DashboardPlaceholder />
+            <Dashboard />
           </RequireAuth>
         }
       />
