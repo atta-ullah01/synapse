@@ -3,6 +3,7 @@ import { Toaster } from 'react-hot-toast'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import Auth from './pages/Auth'
 import Dashboard from './pages/Dashboard'
+import EditorPage from './pages/EditorPage'
 
 function RequireAuth({ children }) {
   const { isAuthenticated } = useAuth()
@@ -11,10 +12,6 @@ function RequireAuth({ children }) {
     return <Navigate to="/" replace state={{ from: location.pathname }} />
   }
   return children
-}
-
-function EditorPlaceholder() {
-  return <main className="p-8">Editor workspace initializing…</main>
 }
 
 export function AppRoutes() {
@@ -29,7 +26,7 @@ export function AppRoutes() {
           </RequireAuth>
         }
       />
-      <Route path="/editor/:roomId" element={<EditorPlaceholder />} />
+      <Route path="/editor/:roomId" element={<EditorPage />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   )

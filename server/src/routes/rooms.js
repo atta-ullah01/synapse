@@ -3,7 +3,7 @@ const { AppError, asyncHandler } = require('../middleware/errorHandler');
 const { createAuthMiddleware } = require('../middleware/auth');
 const { resolveRoomAccess } = require('../middleware/rbac');
 
-function createRoomsRouter({ env, userRepo, roomRepo, getDocManager } = {}) {
+function createRoomsRouter({ env, userRepo, roomRepo, executionRepo = null, getDocManager } = {}) {
   const router = express.Router();
   const { requireAuth, optionalAuth } = createAuthMiddleware({ env, userRepo });
 
@@ -37,6 +37,20 @@ function createRoomsRouter({ env, userRepo, roomRepo, getDocManager } = {}) {
     asyncHandler(async (req, res) => {
       const { room, members, files } = req.roomDetails;
       res.json(roomRepo.formatRoomResponse(room, members, files, req.roomRole, true));
+    }),
+  );
+
+  router.get(
+    '/:roomId/executions',
+    optionalAuth,
+    resolveRoomAccess({ roomRepo, minimumRole: 'viewer', includeFiles: false }),
+    asyncHandler(async (req, res) => {
+      if (!executionRepo) {
+        res.json([]);
+        return;
+      }
+      const rows = await executionRepo.listRoomExecutions(req.roomDetails.room.id, 20);
+      res.json(rows);
     }),
   );
 
@@ -88,6 +102,66 @@ function createRoomsRouter({ env, userRepo, roomRepo, getDocManager } = {}) {
       const { room } = req.roomDetails;
       const updated = await roomRepo.removeMember(room.id, room.room_id, req.params.userId);
       res.json(updated);
+    }),
+  );
+
+  router.put(
+    '/:roomId/save',
+    optionalAuth,
+    resolveRoomAccess({ roomRepo, minimumRole: 'editor', includeFiles: false }),
+    asyncHandler(async (req, res) => {
+      const { room } = req.roomDetails;
+      const saved = await roomRepo.saveFilesWithCas(room.id, room.room_id, {
+        files: req.body?.files,
+        expectedRevision: req.body?.expectedRevision,
+        role: req.roomRole,
+      });
+
+      const docManager = typeof getDocManager === 'function' ? getDocManager() : null;
+      if (docManager && typeof docManager.syncReplaceFiles === 'function') {
+        await docManager.syncReplaceFiles(room.room_id, saved.normalizedFiles);
+      }
+
+      delete saved.normalizedFiles;
+      res.json(saved);
+    }),
+  );
+
+  router.post(
+    '/:roomId/files',
+    optionalAuth,
+    resolveRoomAccess({ roomRepo, minimumRole: 'editor', includeFiles: false }),
+    asyncHandler(async (req, res) => {
+      const { room } = req.roomDetails;
+      const result = await roomRepo.addFile(room.id, {
+        name: req.body?.name,
+        language: req.body?.language,
+        content: req.body?.content,
+      });
+
+      const docManager = typeof getDocManager === 'function' ? getDocManager() : null;
+      if (docManager && typeof docManager.syncCreateFile === 'function') {
+        await docManager.syncCreateFile(room.room_id, result.file);
+      }
+
+      res.status(201).json(result);
+    }),
+  );
+
+  router.delete(
+    '/:roomId/files/:fileName',
+    optionalAuth,
+    resolveRoomAccess({ roomRepo, minimumRole: 'editor', includeFiles: false }),
+    asyncHandler(async (req, res) => {
+      const { room } = req.roomDetails;
+      const result = await roomRepo.deleteFile(room.id, req.params.fileName);
+
+      const docManager = typeof getDocManager === 'function' ? getDocManager() : null;
+      if (docManager && typeof docManager.syncDeleteFile === 'function') {
+        await docManager.syncDeleteFile(room.room_id, req.params.fileName);
+      }
+
+      res.json(result);
     }),
   );
 
