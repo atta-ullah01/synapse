@@ -1,14 +1,29 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import Editor from '@monaco-editor/react'
-import { ArrowLeft, Check, Code2, Eye, FileCode2, Plus, Save, Trash2, Users } from 'lucide-react'
+import {
+  ArrowLeft,
+  Check,
+  Code2,
+  Eye,
+  FileCode2,
+  Plus,
+  Save,
+  Trash2,
+  Users,
+  Wifi,
+  WifiOff,
+} from 'lucide-react'
 import toast from 'react-hot-toast'
 import { apiClient, extractApiError } from '../api/client'
+import { useAuth } from '../context/AuthContext'
+import { useCollaborativeRoom } from '../hooks/useCollaborativeRoom'
 import { detectLanguageFromFile } from '../utils/languages'
 
 export default function EditorPage() {
   const { roomId } = useParams()
   const navigate = useNavigate()
+  const { user } = useAuth()
   const editorRef = useRef(null)
 
   const [room, setRoom] = useState(null)
@@ -21,6 +36,36 @@ export default function EditorPage() {
 
   const activeFile = files.find((f) => f.name === activeFileName) || files[0] || null
   const canEdit = room?.role === 'owner' || room?.role === 'editor'
+
+  const handleFilesSync = useCallback((remoteFiles) => {
+    setFiles((prev) => {
+      const prevMap = new Map(prev.map((f) => [f.name, f]))
+      return remoteFiles.map((rf) => ({
+        ...rf,
+        language: prevMap.get(rf.name)?.language || rf.language,
+      }))
+    })
+  }, [])
+
+  const {
+    synced,
+    status: wsStatus,
+    collaborators,
+    bindMonacoEditor,
+    getLiveFileContent,
+  } = useCollaborativeRoom({
+    roomId,
+    activeFileName: activeFile?.name,
+    username: user?.username,
+    enabled: Boolean(room),
+    onFilesSync: handleFilesSync,
+  })
+
+  useEffect(() => {
+    if (synced && editorRef.current && activeFile?.name) {
+      bindMonacoEditor(editorRef.current)
+    }
+  }, [synced, activeFile?.name, bindMonacoEditor])
 
   useEffect(() => {
     let cancelled = false
@@ -51,12 +96,13 @@ export default function EditorPage() {
 
   const handleSave = useCallback(async () => {
     if (!canEdit || !room) return
-    const liveValue = editorRef.current?.getValue()
-    const payloadFiles = files.map((f) =>
-      f.name === activeFileName && typeof liveValue === 'string'
-        ? { ...f, content: liveValue }
-        : f,
-    )
+    const payloadFiles = files.map((f) => ({
+      ...f,
+      content: getLiveFileContent(
+        f.name,
+        f.name === activeFileName ? editorRef.current?.getValue() ?? f.content : f.content,
+      ),
+    }))
 
     try {
       setSaving(true)
@@ -72,7 +118,7 @@ export default function EditorPage() {
     } finally {
       setSaving(false)
     }
-  }, [canEdit, room, files, activeFileName, roomId])
+  }, [canEdit, room, files, activeFileName, roomId, getLiveFileContent])
 
   useEffect(() => {
     const onKeyDown = (e) => {
@@ -157,10 +203,36 @@ export default function EditorPage() {
           )}
         </div>
 
-        <div className="flex items-center gap-2">
-          <span className="hidden sm:inline-flex items-center gap-1.5 text-xs text-slate-400 mr-2">
-            <Users className="w-3.5 h-3.5" /> rev {room?.revision || 1}
+        <div className="flex items-center gap-3">
+          <span
+            className={`hidden sm:inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full ${
+              wsStatus === 'connected'
+                ? 'bg-emerald-500/15 text-emerald-300'
+                : 'bg-slate-700/60 text-slate-300'
+            }`}
+          >
+            {wsStatus === 'connected' ? <Wifi className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />}
+            {wsStatus}
           </span>
+
+          <div className="hidden md:flex items-center -space-x-1.5" title="Active collaborators">
+            {collaborators.slice(0, 5).map((peer) => (
+              <span
+                key={peer.clientId}
+                style={{ backgroundColor: peer.color }}
+                title={peer.isSelf ? `${peer.name} (You)` : peer.name}
+                className="w-6 h-6 rounded-full border-2 border-synapse-dark flex items-center justify-center text-[10px] font-bold text-slate-900"
+              >
+                {peer.name.charAt(0).toUpperCase()}
+              </span>
+            ))}
+            {collaborators.length > 0 && (
+              <span className="pl-3 text-xs text-slate-400 inline-flex items-center gap-1">
+                <Users className="w-3.5 h-3.5" /> {collaborators.length}
+              </span>
+            )}
+          </div>
+
           {canEdit && (
             <button
               type="button"
@@ -253,14 +325,12 @@ export default function EditorPage() {
               height="100%"
               theme="vs-dark"
               language={detectLanguageFromFile(activeFile.name).monaco}
-              defaultValue={activeFile.content}
+              defaultValue={synced ? undefined : activeFile.content}
               onMount={(editor) => {
                 editorRef.current = editor
-              }}
-              onChange={(val) => {
-                setFiles((prev) =>
-                  prev.map((f) => (f.name === activeFile.name ? { ...f, content: val || '' } : f)),
-                )
+                if (synced) {
+                  bindMonacoEditor(editor)
+                }
               }}
               options={{
                 fontSize: 14,
