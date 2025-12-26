@@ -17,6 +17,7 @@ function buildDockerArgs({
 }) {
   return [
     'run',
+    '-i',
     '--rm',
     '--init',
     `--user=${user}`,
