@@ -10,6 +10,8 @@ const { createExecutionRepo } = require('./repositories/executionRepo');
 const { createTicketStore } = require('./auth/ticketStore');
 const { createAuthRouter } = require('./routes/auth');
 const { createRoomsRouter } = require('./routes/rooms');
+const { createSandboxRunner } = require('./sandbox/runner');
+const { createExecuteRouter } = require('./routes/execute');
 
 function createApp(options = {}) {
   const env = options.env || loadEnv();
@@ -19,6 +21,7 @@ function createApp(options = {}) {
   const userRepo = options.userRepo || (db ? createUserRepo(db) : null);
   const roomRepo = options.roomRepo || (db ? createRoomRepo(db) : null);
   const executionRepo = options.executionRepo || (db ? createExecutionRepo(db) : null);
+  const sandboxRunner = options.sandboxRunner || createSandboxRunner({ env, metrics });
 
   const app = express();
   app.disable('x-powered-by');
@@ -73,12 +76,25 @@ function createApp(options = {}) {
         getDocManager: options.getDocManager,
       }),
     );
+
+    app.use(
+      '/api/execute',
+      createExecuteRouter({
+        env,
+        userRepo,
+        roomRepo,
+        executionRepo,
+        redisClient: options.redisClient,
+        sandboxRunner,
+        executeLimiter: options.executeLimiter,
+      }),
+    );
   }
 
   app.use(notFoundHandler);
   app.use(errorHandler);
 
-  return { app, env, metrics, ticketStore, userRepo, roomRepo, executionRepo };
+  return { app, env, metrics, ticketStore, userRepo, roomRepo, executionRepo, sandboxRunner };
 }
 
 module.exports = { createApp };
